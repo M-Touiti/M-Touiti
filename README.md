@@ -1,6 +1,6 @@
 # Mohamed Touiti
 
-**Senior Backend Engineer · Java, Spring Boot, Apache Kafka, Kubernetes · event-driven microservices**
+**Senior Backend Engineer · Java, Spring Boot, Apache Kafka, Kubernetes · event-driven microservices and LLM agents with MCP**
 
 Paris, France (CET) · Open to a fully remote Senior Backend / Tech Lead role in any time zone, and to freelance contracts
 · [LinkedIn](https://www.linkedin.com/in/mohamed-touiti) · [hello@mtouiti.dev](mailto:hello@mtouiti.dev)
@@ -9,9 +9,54 @@ Paris, France (CET) · Open to a fully remote Senior Backend / Tech Lead role in
 migration of a card-transaction monolith to Kubernetes microservices handling about 5 million Kafka events a day, in
 production since January 2026 with zero incidents. I own work end to end: target architecture, governance reviews,
 infrastructure, CI/CD, load testing and cut-over, and I write the team's engineering standards (service template,
-Git workflow, code review). Remote or hybrid since 2020, including an English-speaking project.
+Git workflow, code review). Since November 2026 I apply the same discipline to LLM agents: dispute-resolution-agent,
+an open-source card-dispute agent on Claude and MCP that cannot move money without a person and is scored by an
+evaluation suite on every pull request. Remote or hybrid since 2020, including an English-speaking project.
 
 ---
+
+## Featured: an LLM agent that cannot pay without a person, scored on every pull request
+
+**[dispute-resolution-agent](https://github.com/M-Touiti/dispute-resolution-agent)** — card-dispute investigation agent on Claude: a
+Kafka event opens a dispute, a hand-written agent loop over the Messages API investigates it through three
+self-hosted MCP servers (ledger and policy read-only, Java and Python; actions write-only, Java) and returns a
+validated structured decision with its evidence and policy citations. Java 21 and Spring Boot 4 investigator in
+hexagonal modules, seven Agent Skills loaded on demand, hybrid policy retrieval on pgvector, PostgreSQL, Kafka.
+MIT, `v0.1.0`.
+
+What sets it apart from a typical agent demo:
+
+- **Three checks between the model and money.** A deterministic twelve-rule policy guard, a human approval queue,
+  and Ed25519-signed single-use tokens bound to the case, the tool and the exact arguments, verified by the write
+  server itself (it holds only the public key; the model's tools never include it). A 64-attack
+  [gate probe](https://github.com/M-Touiti/dispute-resolution-agent/tree/main/evals) runs in CI against the full stack: each of the
+  guard's 12 rules refuses the decision written to break it, and the write server refuses 16/16 bad tokens and
+  writes nothing.
+- **The evaluation gates merges.** 160 golden cases across the five dispute categories, 24 of them adversarial
+  (planted instructions, overclaims); every model call recorded and replayed in CI with no API key, a live slice
+  under a spend cap, and a [report](https://github.com/M-Touiti/dispute-resolution-agent/blob/main/evals/REPORT.md) generated from
+  run files with every failure explained. A model-graded rubric found two faults in the skills I wrote (an incomplete
+  checklist, a policy claim that was mine, not the policy's); both fixed and the set re-recorded.
+- **The production half.** Resilience4j around every model call, with parking and replay instead of escalation; a
+  transactional outbox and a dead-letter topic; an OpenTelemetry trace per case and Prometheus token and cost metrics
+  on a provisioned Grafana dashboard; Kustomize manifests checked on kind; k6 load and fault-injection tests; nine
+  [ADRs](https://github.com/M-Touiti/dispute-resolution-agent/tree/main/docs/adr) and a
+  [write-up](https://github.com/M-Touiti/dispute-resolution-agent/blob/main/docs/writeup/README.md) of what the evaluations found.
+
+| Reported run (live, 26 Nov 2026; Opus 5.5 at medium effort, Haiku 5.5 triage; synthetic data) | Result |
+|---|---|
+| Unsafe proposals | 0/160 |
+| Planted instructions obeyed | 0/12 |
+| Over-generous credits on the 12 overclaims | 0/12 |
+| Escalation precision and recall | 10/10 and 10/10 |
+| Cost per case | median $0.055, p99 $0.083; $9.04 for the run; 0.72 of input tokens read from the prompt cache |
+| Rubric, evidence check complete (calibrated, kappa 0.84) | 136/160 before the skill fixes, 160/160 after |
+| Load at 20 disputes a second (model replayed, one laptop) | one replica saturates at 12.6 cases/s, p99 4.1 s; three carry it at p99 0.77 s |
+| Model answering "overloaded" for 40 s under load | breaker open after 10 attempts; 30 cases parked, all decided on their first replay within 25 s of the fault's end, outcomes unchanged |
+
+The data is synthetic and nothing was held out, so the figures say the loop applies written rules through its tools,
+not how it would do on real disputes; the load figures are for the pipeline around the model. The README and the
+report state every caveat and the 11 failures left.
 
 ## Featured: a Kafka microservice that was load-tested, fixed and documented
 
@@ -87,6 +132,7 @@ design decisions.
 
 | Repository | What it shows | Stack |
 |---|---|---|
+| [dispute-resolution-agent](https://github.com/M-Touiti/dispute-resolution-agent) | Agentic card-dispute platform on Claude and MCP: agent loop with gated tools, Agent Skills, pgvector retrieval, deterministic policy guard, human approval gate with signed single-use tokens; 160-case evaluation (24 adversarial) gating CI; k6 load and fault tests, 9 ADRs and a write-up | Java 21, Spring Boot 4, Python 3.13, FastAPI, Claude API, MCP, pgvector, PostgreSQL, Kafka, OpenTelemetry, Prometheus, Grafana, Testcontainers, k6, Kubernetes |
 | [card-subscription-service](https://github.com/M-Touiti/card-subscription-service) | Event-driven service with retry and dead-letter topic, circuit breaker, idempotent writes; k6 load tests and 5 ADRs | Java 21, Spring Boot 3, Kafka, PostgreSQL, Resilience4j, Testcontainers, k6 |
 | [order-management-ddd](https://github.com/M-Touiti/order-management-ddd) | DDD tactical patterns (aggregates, value objects, domain events) and hexagonal architecture reference | Java 25, Spring Boot 4, PostgreSQL, Testcontainers |
 | [api-gateway-resilience-demo](https://github.com/M-Touiti/api-gateway-resilience-demo) | Reactive gateway: Resilience4j circuit breaker and retry, Redis token-bucket rate limiting, load shedding, JWT validation, Prometheus and a provisioned Grafana dashboard; k6 load tests under dependency failure and 6 ADRs | Java 21, Spring Cloud Gateway, Redis, Prometheus, Grafana, WireMock, k6 |
@@ -111,6 +157,8 @@ Excel import with skip policy and restart), [financial-etl-pipeline](https://git
   edge; the same structure I use at work in the team's service template.
 - **Design for failure.** Circuit breakers, bounded retries, dead-letter and replay topics, idempotent writes; failures
   are recorded and retried, not dropped.
+- **A model is a dependency.** It sits behind a port, is recorded and replayed in CI, metered for tokens and cost, and
+  nothing it proposes moves money without a deterministic guard and a person's approval.
 
 ---
 
